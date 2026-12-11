@@ -28,4 +28,13 @@ describe("storage", () => {
     expect(loadBalance()).toBe(INITIAL_BALANCE);
     expect(() => saveBalance(10)).not.toThrow();
   });
+  it("getItem que lança erro (armazenamento bloqueado) devolve o saldo inicial", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new DOMException("bloqueado", "SecurityError");
+      },
+      setItem: () => undefined,
+    });
+    expect(loadBalance()).toBe(INITIAL_BALANCE);
+  });
 });

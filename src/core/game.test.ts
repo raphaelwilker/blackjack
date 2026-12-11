@@ -61,6 +61,13 @@ describe("apostas", () => {
     g.deal();
     expect(g.phase).toBe("apostas");
   });
+  it("aposta anterior sem aposta anterior não apaga a aposta atual", () => {
+    const g = new Game({ source: stacked(), seats: solo() });
+    g.placeBet(25);
+    g.repeatBet();
+    expect(juca(g).bet).toBe(25);
+    expect(juca(g).balance).toBe(INITIAL_BALANCE - 25);
+  });
   it("aposta anterior repete a última aposta na rodada seguinte", () => {
     const g = new Game({ source: stacked("10", "9", "9", "8"), seats: solo() });
     g.placeBet(25);

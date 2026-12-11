@@ -141,7 +141,7 @@ export class Game {
   }
 
   repeatBet(): void {
-    if (this.phase !== "apostas") return;
+    if (this.phase !== "apostas" || this.lastBet === 0) return;
     this.refundBet();
     const human = this.human;
     const amount = Math.min(this.lastBet, human.balance);
