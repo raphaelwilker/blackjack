@@ -15,7 +15,7 @@
 - Vite + TypeScript puro, sem framework de UI; `tsconfig` com `"strict": true`.
 - Todo texto visível ao usuário em português.
 - Mesa mostra: "blackjack paga 3 para 2", "seguro paga 2 para 1", "crupiê deverá manter em 17 e pedir em 16".
-- Jogador "Juca" começa com 1015 fichas; BOT 1 a BOT 5 com saldos próprios (BOT 1: 971, BOT 2: 871, BOT 3: 1000, BOT 4: 1004, BOT 5: 1152).
+- Jogador "Juca" começa com 1015 fichas; BOT 5, BOT 4, BOT 2 e BOT 1 com saldos próprios (BOT 1: 971, BOT 2: 871, BOT 4: 1004, BOT 5: 1152); o Juca ocupa o assento 3, não existe BOT 3.
 - Fichas: 1, 5, 25, 100, 500, 1000 ("1k"), 5000 ("5k").
 - Botões de aposta: "apostar", "aposta anterior", "próxima rodada". Botões de jogada: "pedir", "dobrar" (2x), "manter", "correr", "dividir".
 - Ícones de som, informação e fechar no canto superior.
@@ -120,8 +120,8 @@
 - Consumes: `Game`, `Seat`, `Card`.
 - Produces: `chipSvg(value: number): string`; `cardSvg(card: Card | null): string` (`null` = verso); `renderTable(root: HTMLElement, game: Game): void` que (re)desenha tudo a partir do estado do jogo.
 
-- [ ] **Step 1: Write failing test:** após `renderTable`, o DOM contém 6 elementos `[data-seat]` com os nomes "Juca", "BOT 1"…"BOT 5" e seus saldos, o texto "blackjack paga 3 para 2", "seguro paga 2 para 1" e "crupiê deverá manter em 17 e pedir em 16", e a bandeja com as 7 fichas.
-- [ ] **Step 2:** FAIL → **Step 3:** implementar layout fiel ao print (mesa oval verde sobre madeira, crupiê e bandeja no topo, baralho no canto superior direito, bots dispostos em arco, Juca ao centro-baixo) com SVG/CSS próprios; layout responsivo para 16:9 com escala por CSS.
+- [ ] **Step 1: Write failing test:** após `renderTable`, o DOM contém 5 elementos `[data-seat]` com os nomes "BOT 5", "BOT 4", "Juca", "BOT 2", "BOT 1" e seus saldos, o texto "blackjack paga 3 para 2", "seguro paga 2 para 1" e "crupiê deverá manter em 17 e pedir em 16", e a bandeja com as 7 fichas.
+- [ ] **Step 2:** FAIL → **Step 3:** implementar layout fiel ao print (mesa oval verde sobre madeira, crupiê e bandeja no topo, baralho no canto superior direito, bots dispostos em arco, Juca ao centro-baixo) com SVG/CSS próprios; layout responsivo em proporção 7:5 (medida no print) com escala por CSS.
 - [ ] **Step 4:** PASS; abrir `npm run dev` e conferir visualmente contra o print. **Step 5: Commit** `feat: mesa e tema visual`.
 
 ### Task 6: Interação, animações e acabamento

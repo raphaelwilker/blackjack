@@ -10,7 +10,8 @@ no navegador por um link, mostrar o que foi feito e ter código limpo para avali
 ## Objetivos
 - Blackjack jogável no navegador, em português, visual fiel ao print do original:
   mesa oval verde sobre madeira, crupiê e bandeja de fichas no topo, baralho no canto,
-  jogador "Juca" (início: 1015 fichas) e BOT 1 a BOT 5 com saldos próprios.
+  jogador "Juca" (início: 1015 fichas) no assento 3 e BOT 5, BOT 4, BOT 2 e BOT 1
+  com saldos próprios (correção: o print mostra 4 bots; o Juca ocupa o lugar do "BOT 3").
 - Regras impressas na mesa: blackjack paga 3 para 2; seguro paga 2 para 1;
   crupiê mantém em 17 e pede em 16.
 - Fichas de 1, 5, 25, 100, 500, 1k, 5k.

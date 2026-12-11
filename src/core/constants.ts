@@ -13,11 +13,10 @@ export interface SeatTemplate {
   isHuman: boolean;
 }
 
-/** Assentos da esquerda para a direita; Juca fica no centro-baixo. */
+/** Assentos da esquerda para a direita, como no jogo original: Juca ocupa o assento 3 (não há BOT 3). */
 export const SEAT_TEMPLATES: readonly SeatTemplate[] = [
   { id: "bot5", name: "BOT 5", balance: 1152, isHuman: false },
   { id: "bot4", name: "BOT 4", balance: 1004, isHuman: false },
-  { id: "bot3", name: "BOT 3", balance: 1000, isHuman: false },
   { id: "juca", name: "Juca", balance: INITIAL_BALANCE, isHuman: true },
   { id: "bot2", name: "BOT 2", balance: 871, isHuman: false },
   { id: "bot1", name: "BOT 1", balance: 971, isHuman: false },
