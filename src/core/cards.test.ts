@@ -17,6 +17,12 @@ describe("handValue", () => {
   it("K,Q,5 estoura com 25", () => {
     expect(handValue([c("K"), c("Q"), c("5")]).total).toBe(25);
   });
+  it("mão vazia vale 0", () => {
+    expect(handValue([])).toEqual({ total: 0, soft: false });
+  });
+  it("A,A,A,K vale 13 hard", () => {
+    expect(handValue([c("A"), c("A"), c("A"), c("K")])).toEqual({ total: 13, soft: false });
+  });
   it("A,6 vale 17 soft", () => {
     expect(handValue([c("A"), c("6")])).toEqual({ total: 17, soft: true });
   });
@@ -62,5 +68,25 @@ describe("Shoe", () => {
     const a = new Shoe(1, seeded(7));
     const b = new Shoe(1, seeded(7));
     expect([a.draw(), a.draw(), a.draw()]).toEqual([b.draw(), b.draw(), b.draw()]);
+  });
+  it("seeds diferentes produzem ordens diferentes", () => {
+    const a = new Shoe(1, seeded(7));
+    const b = new Shoe(1, seeded(8));
+    const take = (s: Shoe) => Array.from({ length: 10 }, () => s.draw());
+    expect(take(a)).not.toEqual(take(b));
+  });
+  it("needsShuffle é falso logo após criar", () => {
+    expect(new Shoe(6, seeded(4)).needsShuffle).toBe(false);
+  });
+  it.each([0, 0.999999])("rng extremo %s mantém o sapato completo", (value) => {
+    const shoe = new Shoe(1, () => value);
+    const keys = new Set(Array.from({ length: 52 }, () => shoe.draw()).map((x) => `${x.rank}-${x.suit}`));
+    expect(keys.size).toBe(52);
+  });
+  it("sapato reembaralhado após esvaziar está completo", () => {
+    const shoe = new Shoe(1, seeded(5));
+    for (let i = 0; i < 52; i++) shoe.draw();
+    const keys = new Set(Array.from({ length: 52 }, () => shoe.draw()).map((x) => `${x.rank}-${x.suit}`));
+    expect(keys.size).toBe(52);
   });
 });

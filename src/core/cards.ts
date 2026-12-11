@@ -68,7 +68,11 @@ export class Shoe {
     }
   }
 
-  /** Compra uma carta; se o sapato esvaziou, reembaralha antes. */
+  /**
+   * Compra uma carta; se o sapato esvaziou, reembaralha antes.
+   * Atenção: o reembaralhamento devolve ao sapato as cartas em jogo. O motor do jogo
+   * deve consultar `needsShuffle` apenas entre rodadas.
+   */
   draw(): Card {
     if (this.cards.length === 0) this.shuffle();
     return this.cards.pop() as Card;
