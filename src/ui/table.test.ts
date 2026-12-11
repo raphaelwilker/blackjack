@@ -44,7 +44,9 @@ describe("renderTable", () => {
 
   it("tem os botões de aposta e de jogada com os rótulos do original", () => {
     renderTable(root, new Game());
-    const labels = [...root.querySelectorAll<HTMLElement>("[data-action]")].map((b) => b.textContent?.trim());
+    const labels = [...root.querySelectorAll<HTMLElement>("[data-action]")].map(
+      (b) => (b.querySelector(".label") ?? b).textContent?.trim(),
+    );
     for (const label of ["apostar", "aposta anterior", "próxima rodada", "pedir", "dobrar", "manter", "correr", "dividir"]) {
       expect(labels).toContain(label);
     }
@@ -95,7 +97,7 @@ describe("renderTable", () => {
   it("nomes de assento são texto, nunca HTML, e assentos desconhecidos não quebram", () => {
     const seats = [createSeat("zed", "<img src=x onerror=alert(1)>", 100, true)];
     renderTable(root, new Game({ seats }));
-    expect(root.querySelector("img")).toBeNull();
+    expect(root.querySelector("[data-seat] .name img")).toBeNull();
     expect(root.querySelector("[data-seat] .name")?.textContent).toBe("<img src=x onerror=alert(1)>");
   });
 

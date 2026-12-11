@@ -102,8 +102,12 @@ export class Game {
     this.startBalances = new Map(this.seats.map((s) => [s.id, s.isHuman ? INITIAL_BALANCE : s.balance]));
   }
 
-  private get human(): Seat {
+  get human(): Seat {
     return this.seats.find((s) => s.isHuman) as Seat;
+  }
+
+  get hasPreviousBet(): boolean {
+    return this.lastBet > 0;
   }
 
   get isBroke(): boolean {

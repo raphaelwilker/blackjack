@@ -13,10 +13,10 @@ export function chipLabel(value: number): string {
 }
 
 /** Ficha redonda em SVG, com borda tracejada como as fichas de cassino. */
-export function chipSvg(value: number): string {
+export function chipSvg(value: number, attrs: { className?: string; style?: string } = {}): string {
   const { fill, text } = CHIP_COLORS[value] ?? CHIP_COLORS[1];
   const label = chipLabel(value);
-  return `<svg class="chip" viewBox="0 0 64 64" aria-hidden="true">
+  return `<svg class="chip${attrs.className ? ` ${attrs.className}` : ""}"${attrs.style ? ` style="${attrs.style}"` : ""} viewBox="0 0 64 64" aria-hidden="true">
   <circle cx="32" cy="32" r="30" fill="${fill}" stroke="rgba(0,0,0,.35)" stroke-width="2"/>
   <circle cx="32" cy="32" r="25" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="7 6" opacity=".85"/>
   <circle cx="32" cy="32" r="17" fill="${fill}" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/>

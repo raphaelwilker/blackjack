@@ -4,7 +4,7 @@ import { chipsFor, type Game, type HandState, type Seat } from "../core/game";
 import type { Outcome } from "../core/rules";
 import { cardSvg } from "../theme/cards";
 import { chipLabel, chipSvg } from "../theme/chips";
-import { botAvatarSvg, closeSvg, infoSvg, silhouetteSvg, soundSvg } from "../theme/icons";
+import { botAvatarSvg, buttonGlyphs, closeSvg, infoSvg, silhouetteSvg, soundSvg } from "../theme/icons";
 
 interface SeatLayout {
   /** Posição do avatar/nome (em % do palco). */
@@ -24,7 +24,7 @@ const SEAT_LAYOUT: Record<string, SeatLayout> = {
 
 const DEFAULT_LAYOUT: SeatLayout = { seat: [50, 79], spot: [50, 59] };
 const MAX_CHIPS_SHOWN = 6;
-const TABLE_RULES = ["blackjack paga 3 para 2", "seguro paga 2 para 1", "crupiê deverá manter em 17 e pedir em 16"];
+export const TABLE_RULES = ["blackjack paga 3 para 2", "seguro paga 2 para 1", "crupiê deverá manter em 17 e pedir em 16"];
 
 const OUTCOME_LABEL: Record<Outcome, string> = {
   blackjack: "Blackjack!",
@@ -34,7 +34,30 @@ const OUTCOME_LABEL: Record<Outcome, string> = {
   surrender: "Correu",
 };
 
-const bound = new WeakMap<HTMLElement, Game>();
+/**
+ * Memória do último desenho, para animar só o que é novo: quantos itens cada
+ * lista tinha e se a carta virada do crupiê estava escondida.
+ */
+interface RenderState {
+  game: Game;
+  counts: Map<string, number>;
+  holeHidden: boolean;
+}
+
+const bound = new WeakMap<HTMLElement, RenderState>();
+
+/** Entrega, em ordem, o atraso de animação de cada elemento novo do desenho atual. */
+class AnimationQueue {
+  private next = 0;
+  take(): number {
+    return this.next++;
+  }
+}
+
+/** Itens a partir de `previous` são novos: devolve classe e atraso, ou nada para os antigos. */
+function freshness(index: number, previous: number, className: string, queue: AnimationQueue) {
+  return index >= previous ? { className, delay: queue.take() } : {};
+}
 
 const BUTTONS_BETTING = [
   ["apostar", "apostar"],
@@ -67,7 +90,7 @@ function tableTextSvg(): string {
 
 function seatHtml(seat: Seat): string {
   const { seat: [sx, sy], spot: [bx, by] } = SEAT_LAYOUT[seat.id] ?? DEFAULT_LAYOUT;
-  const portrait = seat.isHuman ? `<div class="avatar portrait">${silhouetteSvg}</div>` : `<div class="avatar bot">${botAvatarSvg}</div>`;
+  const portrait = seat.isHuman ? `<div class="avatar portrait"><img src="juca.png" alt="Juca"></div>` : `<div class="avatar bot">${botAvatarSvg}</div>`;
   return `
   <div class="betspot" data-bet="${seat.id}" style="left:${bx}%;top:${by}%"><div class="stack"></div><span class="amount">0</span></div>
   <div class="hands" data-hands="${seat.id}" style="left:${bx}%;top:${by}%"></div>
@@ -84,7 +107,7 @@ function buildHtml(game: Game): string {
   ).join("");
   const tray = CHIP_VALUES.map((v) => `<div class="slot">${chipSvg(v)}</div>`).join("");
   const button = ([action, label]: readonly [string, string]) =>
-    `<button class="round-btn" data-action="${action}"><span class="glyph"></span><span class="label">${label}</span></button>`;
+    `<button class="round-btn" data-action="${action}"><span class="glyph">${buttonGlyphs[action]}</span><span class="label">${label}</span></button>`;
   return `
 <div class="stage"><div class="rotate-hint">Gire o aparelho para jogar</div><div class="board">
   <div class="felt"></div>
@@ -121,8 +144,8 @@ function resultLabel(hand: HandState): string {
   return OUTCOME_LABEL[hand.outcome];
 }
 
-function handHtml(hand: HandState, active: boolean): string {
-  const cards = hand.cards.map((c) => cardSvg(c)).join("");
+function handHtml(hand: HandState, active: boolean, previous: number, queue: AnimationQueue): string {
+  const cards = hand.cards.map((c, i) => cardSvg(c, freshness(i, previous, "deal-in", queue))).join("");
   const result = resultLabel(hand);
   const outcome = hand.outcome ? ` ${hand.outcome}` : "";
   return `<div class="hand${active ? " active" : ""}${outcome}" data-hand>
@@ -132,17 +155,24 @@ function handHtml(hand: HandState, active: boolean): string {
   </div>`;
 }
 
-function betHtml(seat: Seat): { chips: string; amount: number } {
+function betHtml(seat: Seat, previous: number): { chips: string; shown: number; amount: number } {
   const amount = seat.hands.length > 0 ? seat.hands.reduce((sum, h) => sum + h.bet, 0) : seat.bet;
-  const chips = chipsFor(amount)
-    .slice(0, MAX_CHIPS_SHOWN)
-    .map((value, i) => chipSvg(value).replace('class="chip"', `class="chip" style="--i:${i}"`))
+  const values = chipsFor(amount).slice(0, MAX_CHIPS_SHOWN);
+  const chips = values
+    .map((value, i) => chipSvg(value, { className: i >= previous ? "drop-in" : undefined, style: `--i:${i}` }))
     .join("");
-  return { chips, amount };
+  return { chips, shown: values.length, amount };
 }
 
-function dealerHtml(game: Game): string {
-  const cards = game.dealer.map((card, i) => cardSvg(i === 1 && game.holeHidden ? null : card)).join("");
+function dealerHtml(game: Game, previous: number, wasHidden: boolean, queue: AnimationQueue): string {
+  const flipped = wasHidden && !game.holeHidden;
+  const cards = game.dealer
+    .map((card, i) => {
+      if (i === 1 && game.holeHidden) return cardSvg(null, freshness(i, previous, "deal-in", queue));
+      const attrs = i === 1 && flipped ? { className: "flip-in", delay: queue.take() } : freshness(i, previous, "deal-in", queue);
+      return cardSvg(card, attrs);
+    })
+    .join("");
   const total = game.dealer.length > 0 && !game.holeHidden ? `<div class="total">${totalLabel(game.dealer)}</div>` : "";
   return `<div class="cards">${cards}</div>${total}`;
 }
@@ -162,43 +192,71 @@ function statusText(game: Game): string {
   }
 }
 
-function update(root: HTMLElement, game: Game): void {
+function update(root: HTMLElement, state: RenderState): void {
+  const { game } = state;
   const query = <T extends Element>(selector: string) => root.querySelector<T>(selector);
   const turn = game.humanTurn;
+  const queue = new AnimationQueue();
+  const counts = new Map<string, number>();
+  const dealer = query("[data-dealer]");
+  if (dealer) {
+    dealer.innerHTML = dealerHtml(game, state.counts.get("dealer") ?? 0, state.holeHidden, queue);
+    counts.set("dealer", game.dealer.length);
+  }
   for (const seat of game.seats) {
-    const seatEl = query(`[data-seat="${seat.id}"]`);
-    const balanceEl = seatEl?.querySelector(".balance");
+    const balanceEl = query(`[data-seat="${seat.id}"] .balance`);
     if (balanceEl) {
       balanceEl.textContent = String(seat.balance);
       balanceEl.setAttribute("aria-label", `saldo de ${seat.name}: ${seat.balance} fichas`);
     }
-    const { chips, amount } = betHtml(seat);
+    const betKey = `bet:${seat.id}`;
+    const { chips, shown, amount } = betHtml(seat, state.counts.get(betKey) ?? 0);
+    counts.set(betKey, shown);
     const spot = query(`[data-bet="${seat.id}"]`);
     if (spot) {
       spot.querySelector(".stack")!.innerHTML = chips;
       spot.querySelector(".amount")!.textContent = String(amount);
     }
     const hands = query(`[data-hands="${seat.id}"]`);
-    if (hands) hands.innerHTML = seat.hands.map((h) => handHtml(h, turn?.hand === h)).join("");
+    if (hands) {
+      hands.innerHTML = seat.hands
+        .map((hand, i) => {
+          const key = `hand:${seat.id}:${i}`;
+          counts.set(key, hand.cards.length);
+          return handHtml(hand, turn?.hand === hand, state.counts.get(key) ?? 0, queue);
+        })
+        .join("");
+    }
   }
-  const dealer = query("[data-dealer]");
-  if (dealer) dealer.innerHTML = dealerHtml(game);
+  state.counts = counts;
+  state.holeHidden = game.holeHidden;
   const status = query("[data-status]");
   if (status) status.textContent = statusText(game);
   query<HTMLElement>("[data-insurance]")!.hidden = game.phase !== "seguro";
   query<HTMLElement>("[data-reset]")!.hidden = !game.isBroke;
 }
 
+/** Sem imagem do Juca (public/juca.png), mostra a silhueta em vez de uma imagem quebrada. */
+function useSilhouetteWhenPortraitMissing(root: HTMLElement): void {
+  root.querySelector(".portrait img")?.addEventListener("error", (event) => {
+    (event.target as HTMLElement).parentElement!.innerHTML = silhouetteSvg;
+  });
+}
+
 /** Desenha a mesa dentro de `root` e a mantém sincronizada com o estado do jogo. */
 export function renderTable(root: HTMLElement, game: Game): void {
-  if (bound.get(root) !== game) {
+  let state = bound.get(root);
+  if (state?.game !== game) {
     root.innerHTML = buildHtml(game);
     for (const seat of game.seats) {
       const name = root.querySelector(`[data-seat="${seat.id}"] .name`);
       if (name) name.textContent = seat.name;
     }
-    bound.set(root, game);
-    game.onChange(() => update(root, game));
+    useSilhouetteWhenPortraitMissing(root);
+    const fresh: RenderState = { game, counts: new Map(), holeHidden: true };
+    bound.set(root, fresh);
+    state = fresh;
+    game.onChange(() => update(root, fresh));
   }
-  update(root, game);
+  update(root, state);
 }
