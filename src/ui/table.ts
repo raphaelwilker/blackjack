@@ -22,6 +22,7 @@ const SEAT_LAYOUT: Record<string, SeatLayout> = {
   bot1: { seat: [92, 59], spot: [85, 40] },
 };
 
+const DEFAULT_LAYOUT: SeatLayout = { seat: [50, 79], spot: [50, 59] };
 const MAX_CHIPS_SHOWN = 6;
 const TABLE_RULES = ["blackjack paga 3 para 2", "seguro paga 2 para 1", "crupiê deverá manter em 17 e pedir em 16"];
 
@@ -61,20 +62,19 @@ function tableTextSvg(): string {
         `<text font-size="${a.size}" class="felt-text"><textPath href="#arc${i}" startOffset="50%" text-anchor="middle">${TABLE_RULES[i]}</textPath></text>`,
     )
     .join("");
-  return `<svg class="felt-rules" viewBox="0 0 1000 520" aria-hidden="false"><defs>${paths}</defs>${texts}</svg>`;
+  return `<svg class="felt-rules" viewBox="0 0 1000 520" role="img" aria-label="Regras da mesa: ${TABLE_RULES.join("; ")}"><defs>${paths}</defs>${texts}</svg>`;
 }
 
 function seatHtml(seat: Seat): string {
-  const [sx, sy] = SEAT_LAYOUT[seat.id].seat;
-  const [bx, by] = SEAT_LAYOUT[seat.id].spot;
+  const { seat: [sx, sy], spot: [bx, by] } = SEAT_LAYOUT[seat.id] ?? DEFAULT_LAYOUT;
   const portrait = seat.isHuman ? `<div class="avatar portrait">${silhouetteSvg}</div>` : `<div class="avatar bot">${botAvatarSvg}</div>`;
   return `
   <div class="betspot" data-bet="${seat.id}" style="left:${bx}%;top:${by}%"><div class="stack"></div><span class="amount">0</span></div>
   <div class="hands" data-hands="${seat.id}" style="left:${bx}%;top:${by}%"></div>
   <div class="seat${seat.isHuman ? " human" : ""}" data-seat="${seat.id}" style="left:${sx}%;top:${sy}%">
     ${portrait}
-    <div class="name">${seat.name}</div>
-    <div class="balance"></div>
+    <div class="name"></div>
+    <div class="balance" aria-label="saldo de ${"${seat.isHuman ? 'Juca' : 'bot'}"}"></div>
   </div>`;
 }
 
@@ -86,7 +86,7 @@ function buildHtml(game: Game): string {
   const button = ([action, label]: readonly [string, string]) =>
     `<button class="round-btn" data-action="${action}"><span class="glyph"></span><span class="label">${label}</span></button>`;
   return `
-<div class="stage"><div class="board">
+<div class="stage"><div class="rotate-hint">Gire o aparelho para jogar</div><div class="board">
   <div class="felt"></div>
   ${tableTextSvg()}
   <div class="logo">BLACKJACK</div>
@@ -99,7 +99,7 @@ function buildHtml(game: Game): string {
   <div class="shoe">${cardSvg(null)}</div>
   <div class="dealer-hand" data-dealer></div>
   ${game.seats.map(seatHtml).join("")}
-  <div class="status" data-status></div>
+  <div class="status" data-status role="status" aria-live="polite"></div>
   <div class="insurance" data-insurance hidden>
     <button data-action="seguro-sim">seguro</button><button data-action="seguro-nao">sem seguro</button>
   </div>
@@ -167,7 +167,11 @@ function update(root: HTMLElement, game: Game): void {
   const turn = game.humanTurn;
   for (const seat of game.seats) {
     const seatEl = query(`[data-seat="${seat.id}"]`);
-    if (seatEl) seatEl.querySelector(".balance")!.textContent = String(seat.balance);
+    const balanceEl = seatEl?.querySelector(".balance");
+    if (balanceEl) {
+      balanceEl.textContent = String(seat.balance);
+      balanceEl.setAttribute("aria-label", `saldo de ${seat.name}: ${seat.balance} fichas`);
+    }
     const { chips, amount } = betHtml(seat);
     const spot = query(`[data-bet="${seat.id}"]`);
     if (spot) {
@@ -189,6 +193,10 @@ function update(root: HTMLElement, game: Game): void {
 export function renderTable(root: HTMLElement, game: Game): void {
   if (bound.get(root) !== game) {
     root.innerHTML = buildHtml(game);
+    for (const seat of game.seats) {
+      const name = root.querySelector(`[data-seat="${seat.id}"] .name`);
+      if (name) name.textContent = seat.name;
+    }
     bound.set(root, game);
     game.onChange(() => update(root, game));
   }

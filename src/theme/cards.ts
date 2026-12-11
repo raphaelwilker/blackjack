@@ -6,7 +6,7 @@ const RED_SUITS: readonly Suit[] = ["copas", "ouros"];
 /** Carta em SVG; `null` desenha o verso azul. */
 export function cardSvg(card: Card | null): string {
   if (card === null) {
-    return `<svg class="card back" viewBox="0 0 60 84" aria-label="carta virada">
+    return `<svg class="card back" viewBox="0 0 60 84" role="img" aria-label="carta virada">
   <rect x="1" y="1" width="58" height="82" rx="6" fill="#fff" stroke="#9aa" />
   <rect x="5" y="5" width="50" height="74" rx="4" fill="#1f4f9c"/>
   <path d="M5 5 L55 79 M55 5 L5 79" stroke="#6f9be0" stroke-width="1.5" opacity=".7"/>
@@ -16,7 +16,7 @@ export function cardSvg(card: Card | null): string {
   const glyph = SUIT_GLYPH[card.suit];
   const color = RED_SUITS.includes(card.suit) ? "#c62828" : "#1b1b1b";
   const size = card.rank === "10" ? 15 : 17;
-  return `<svg class="card face" viewBox="0 0 60 84" aria-label="${card.rank} de ${card.suit}">
+  return `<svg class="card face" viewBox="0 0 60 84" role="img" aria-label="${card.rank} de ${card.suit}">
   <rect x="1" y="1" width="58" height="82" rx="6" fill="#fff" stroke="#9aa"/>
   <text x="7" y="20" font-size="${size}" font-weight="700" font-family="system-ui,sans-serif" fill="${color}">${card.rank}</text>
   <text x="7" y="34" font-size="14" fill="${color}">${glyph}</text>

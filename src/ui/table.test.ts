@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Card, Rank } from "../core/cards";
-import { Game, type CardSource } from "../core/game";
+import { Game, createSeat, type CardSource } from "../core/game";
 import { cardSvg } from "../theme/cards";
 import { chipSvg } from "../theme/chips";
 import { renderTable } from "./table";
@@ -60,6 +60,43 @@ describe("renderTable", () => {
     expect(root.querySelectorAll('[data-hands="juca"] .card')).toHaveLength(2);
     expect(root.querySelector("[data-status]")?.textContent).toContain("Sua vez");
     expect(root.querySelector('[data-bet="juca"] .amount')?.textContent).toBe("5");
+  });
+
+  it("destaca a mão ativa do Juca e mostra a aposta dos bots", () => {
+    const game = new Game({ source: fives() });
+    renderTable(root, game);
+    game.placeBet(5);
+    game.deal();
+    expect(root.querySelectorAll('[data-hands="juca"] .hand.active')).toHaveLength(1);
+    expect(root.querySelector('[data-bet="bot5"] .amount')?.textContent).toBe("116"); // aposta de 58 (5% de 1152) dobrada pelo bot
+  });
+
+  it("mostra os botões de seguro só na fase de seguro", () => {
+    const source = ["9", "A", "8", "5"].map((rank): Card => ({ rank: rank as Rank, suit: "paus" }));
+    const game = new Game({
+      seats: [createSeat("juca", "Juca", 1015, true)],
+      source: { needsShuffle: false, shuffle: () => undefined, draw: () => source.shift() ?? source[0] },
+    });
+    renderTable(root, game);
+    const insurance = root.querySelector<HTMLElement>("[data-insurance]")!;
+    expect(insurance.hidden).toBe(true);
+    game.placeBet(25);
+    game.deal();
+    expect(insurance.hidden).toBe(false);
+    game.takeInsurance(false);
+    expect(insurance.hidden).toBe(true);
+  });
+
+  it("sem fichas, mostra o botão de reiniciar", () => {
+    renderTable(root, new Game({ seats: [createSeat("juca", "Juca", 0, true)] }));
+    expect(root.querySelector<HTMLElement>("[data-reset]")?.hidden).toBe(false);
+  });
+
+  it("nomes de assento são texto, nunca HTML, e assentos desconhecidos não quebram", () => {
+    const seats = [createSeat("zed", "<img src=x onerror=alert(1)>", 100, true)];
+    renderTable(root, new Game({ seats }));
+    expect(root.querySelector("img")).toBeNull();
+    expect(root.querySelector("[data-seat] .name")?.textContent).toBe("<img src=x onerror=alert(1)>");
   });
 
   it("chamar renderTable de novo no mesmo elemento não duplica a mesa", () => {
