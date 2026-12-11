@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Card, Rank } from "./cards";
-import { canDouble, canSplit, compare, dealerShouldHit, insurancePayout, payout } from "./rules";
+import { canDouble, canSplit, compare, dealerShouldHit, insuranceCost, insurancePayout, payout } from "./rules";
 
 const h = (...ranks: Rank[]): Card[] => ranks.map((rank) => ({ rank, suit: "paus" as const }));
 const normal = { fromSplit: false, surrendered: false };
@@ -44,9 +44,15 @@ describe("payout", () => {
     ["win", 10, 20],
     ["push", 10, 10],
     ["lose", 10, 0],
-    ["surrender", 5, 2.5],
+    ["surrender", 6, 3],
   ] as const)("%s com aposta %i devolve %f", (outcome, bet, expected) => {
     expect(payout(outcome, bet)).toBe(expected);
+  });
+  it("arredonda para baixo em fichas inteiras com apostas ímpares", () => {
+    expect(payout("blackjack", 5)).toBe(12);
+    expect(payout("blackjack", 1)).toBe(2);
+    expect(payout("surrender", 5)).toBe(2);
+    expect(Number.isInteger(payout("surrender", 1))).toBe(true);
   });
 });
 
@@ -59,7 +65,28 @@ describe("insurancePayout", () => {
   });
 });
 
+describe("insuranceCost", () => {
+  it("custa metade da aposta, arredondada para baixo", () => {
+    expect(insuranceCost(10)).toBe(5);
+    expect(insuranceCost(5)).toBe(2);
+    expect(insuranceCost(1)).toBe(0);
+  });
+});
+
+describe("casos extras de compare", () => {
+  it("21 de mão dividida contra 21 de 3 cartas empata", () => {
+    expect(compare(h("A", "K"), h("7", "7", "7"), { fromSplit: true, surrendered: false })).toBe("push");
+  });
+  it("21 de mão dividida perde para blackjack do crupiê", () => {
+    expect(compare(h("A", "K"), h("A", "Q"), { fromSplit: true, surrendered: false })).toBe("lose");
+  });
+  it("desistência vale mesmo com mão estourada", () => {
+    expect(compare(h("10", "9", "5"), h("10", "9"), { fromSplit: false, surrendered: true })).toBe("surrender");
+  });
+});
+
 describe("canSplit / canDouble", () => {
+  it("divide A,A", () => expect(canSplit(h("A", "A"))).toBe(true));
   it("divide cartas de mesmo valor (K,Q)", () => expect(canSplit(h("K", "Q"))).toBe(true));
   it("não divide valores diferentes", () => expect(canSplit(h("K", "9"))).toBe(false));
   it("não divide com 3 cartas", () => expect(canSplit(h("8", "8", "2"))).toBe(false));

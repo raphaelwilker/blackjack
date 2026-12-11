@@ -35,20 +35,25 @@ export function compare(player: readonly Card[], dealer: readonly Card[], opts: 
   return playerTotal === dealerTotal ? "push" : "lose";
 }
 
-/** Retorno total ao jogador, aposta incluída. */
+/** Retorno total ao jogador, aposta incluída, sempre em fichas inteiras (arredonda para baixo). */
 export function payout(outcome: Outcome, bet: number): number {
   switch (outcome) {
     case "blackjack":
-      return bet * BLACKJACK_RETURN;
+      return Math.floor(bet * BLACKJACK_RETURN);
     case "win":
       return bet * 2;
     case "push":
       return bet;
     case "surrender":
-      return bet / 2;
+      return Math.floor(bet / 2);
     case "lose":
       return 0;
   }
+}
+
+/** Custo do seguro: metade da aposta, em fichas inteiras. Zero significa que o seguro não pode ser oferecido. */
+export function insuranceCost(bet: number): number {
+  return Math.floor(bet / 2);
 }
 
 /** Seguro paga 2 para 1: devolve a aposta do seguro mais o dobro dela. */
