@@ -3,6 +3,7 @@ import { createSound, type Sound } from "./sound";
 import { TABLE_RULES } from "./table";
 
 const MOVE_ACTIONS: readonly Action[] = ["pedir", "dobrar", "manter", "correr", "dividir"];
+const boundRoots = new WeakSet<HTMLElement>();
 const RESTART_CONFIRMATION = "Reiniciar o jogo? Todos os saldos voltam ao início.";
 
 const MODAL_HTML = `
@@ -20,6 +21,42 @@ const MODAL_HTML = `
     <button data-action="fechar-info">fechar</button>
   </div>
 </div>`;
+
+interface Modal {
+  open(): void;
+  close(): void;
+}
+
+/** Cria o modal de ajuda: leva o foco para dentro, bloqueia o resto da mesa e devolve o foco ao fechar. */
+function createModal(root: HTMLElement): Modal {
+  const board = root.querySelector<HTMLElement>(".board")!;
+  board.insertAdjacentHTML("beforeend", MODAL_HTML);
+  const modal = board.querySelector<HTMLElement>("[data-modal]")!;
+  let returnFocusTo: HTMLElement | null = null;
+
+  const setBackgroundInert = (inert: boolean) => {
+    for (const child of board.children) if (child !== modal) child.toggleAttribute("inert", inert);
+  };
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal) close();
+  });
+  root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !modal.hidden) close();
+  });
+
+  function open() {
+    returnFocusTo = document.activeElement as HTMLElement | null;
+    setBackgroundInert(true);
+    modal.hidden = false;
+    modal.querySelector<HTMLElement>('[data-action="fechar-info"]')?.focus();
+  }
+  function close() {
+    modal.hidden = true;
+    setBackgroundInert(false);
+    returnFocusTo?.focus();
+  }
+  return { open, close };
+}
 
 function cardsOnTable(game: Game): number {
   return game.dealer.length + game.seats.reduce((n, s) => n + s.hands.reduce((m, h) => m + h.cards.length, 0), 0);
@@ -50,8 +87,9 @@ function syncButtons(root: HTMLElement, game: Game): void {
 
 /** Liga cliques, teclado, sons e estado dos botões ao jogo. */
 export function bindControls(root: HTMLElement, game: Game, sound: Sound = createSound()): void {
-  root.querySelector(".board")?.insertAdjacentHTML("beforeend", MODAL_HTML);
-  const modal = root.querySelector<HTMLElement>("[data-modal]")!;
+  if (boundRoots.has(root)) return;
+  boundRoots.add(root);
+  const modal = createModal(root);
   const soundButton = root.querySelector<HTMLElement>('[data-action="som"]');
 
   const placeChip = (value: number) => {
@@ -68,8 +106,8 @@ export function bindControls(root: HTMLElement, game: Game, sound: Sound = creat
     "seguro-nao": () => game.takeInsurance(false),
     reiniciar: () => game.reset(),
     fechar: () => window.confirm(RESTART_CONFIRMATION) && game.reset(),
-    info: () => void (modal.hidden = false),
-    "fechar-info": () => void (modal.hidden = true),
+    info: () => modal.open(),
+    "fechar-info": () => modal.close(),
     som: () => soundButton?.setAttribute("aria-pressed", String(sound.toggle())),
   };
   for (const move of MOVE_ACTIONS) actions[move] = () => game.act(move);
@@ -79,9 +117,6 @@ export function bindControls(root: HTMLElement, game: Game, sound: Sound = creat
     if (!target) return;
     if (target.dataset.chip) placeChip(Number(target.dataset.chip));
     else actions[target.dataset.action as string]?.();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") modal.hidden = true;
   });
 
   let previousCards = cardsOnTable(game);

@@ -24,7 +24,8 @@ const VOLUME = 0.06;
 
 /** Sons curtos gerados pelo navegador (Web Audio): nenhum arquivo de áudio é necessário. */
 export function createSound(): Sound {
-  const AudioCtor: typeof AudioContext | undefined = globalThis.AudioContext;
+  const legacy = globalThis as { webkitAudioContext?: typeof AudioContext };
+  const AudioCtor: typeof AudioContext | undefined = globalThis.AudioContext ?? legacy.webkitAudioContext;
   let context: AudioContext | undefined;
 
   return {
@@ -36,6 +37,7 @@ export function createSound(): Sound {
     play(name) {
       if (!this.enabled || !AudioCtor) return;
       context ??= new AudioCtor();
+      if (context.state === "suspended") void context.resume();
       const now = context.currentTime;
       for (const note of NOTES[name]) {
         const oscillator = context.createOscillator();

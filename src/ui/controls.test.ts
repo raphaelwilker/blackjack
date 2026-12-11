@@ -119,11 +119,43 @@ describe("som, informações e fechar", () => {
     click('[data-action="info"]');
     expect(modal.hidden).toBe(false);
     expect(modal.textContent).toContain("blackjack paga 3 para 2");
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(modal.hidden).toBe(true);
     click('[data-action="info"]');
     click('[data-action="fechar-info"]');
     expect(modal.hidden).toBe(true);
+  });
+
+  it("o modal leva o foco para dentro, bloqueia o resto da mesa e devolve o foco ao fechar", () => {
+    setup(new Game({ source: queue(), seats: solo() }));
+    const infoButton = root.querySelector<HTMLElement>('[data-action="info"]')!;
+    const modal = root.querySelector<HTMLElement>("[data-modal]")!;
+    infoButton.focus();
+    infoButton.click();
+    expect(document.activeElement).toBe(root.querySelector('[data-action="fechar-info"]'));
+    expect(root.querySelector(".felt")?.hasAttribute("inert")).toBe(true);
+    expect(modal.hasAttribute("inert")).toBe(false);
+    modal.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(modal.hidden).toBe(true);
+    expect(root.querySelector(".felt")?.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(infoButton);
+  });
+
+  it("clicar no fundo escuro fecha o modal", () => {
+    setup(new Game({ source: queue(), seats: solo() }));
+    click('[data-action="info"]');
+    root.querySelector<HTMLElement>("[data-modal]")!.click();
+    expect(root.querySelector<HTMLElement>("[data-modal]")!.hidden).toBe(true);
+  });
+
+  it("ligar os controles duas vezes não duplica o modal nem as ações", () => {
+    const game = new Game({ source: queue(), seats: solo() });
+    renderTable(root, game);
+    bindControls(root, game, fakeSound());
+    bindControls(root, game, fakeSound());
+    expect(root.querySelectorAll("[data-modal]")).toHaveLength(1);
+    click('[data-chip="5"]');
+    expect(human(game).bet).toBe(5);
   });
 
   it("fechar pede confirmação antes de reiniciar o jogo", () => {
@@ -173,6 +205,23 @@ describe("retrato do Juca", () => {
 });
 
 describe("createSound", () => {
+  it("retoma o contexto de áudio suspenso antes de tocar", () => {
+    const resume = vi.fn();
+    const node = { connect: (n: unknown) => n, frequency: {}, gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }, start: vi.fn(), stop: vi.fn() };
+    class FakeContext {
+      state = "suspended";
+      currentTime = 0;
+      destination = {};
+      resume = resume;
+      createOscillator = () => node;
+      createGain = () => node;
+    }
+    vi.stubGlobal("AudioContext", FakeContext);
+    createSound().play("chip");
+    vi.unstubAllGlobals();
+    expect(resume).toHaveBeenCalled();
+  });
+
   it("funciona sem AudioContext (ambiente sem áudio) e respeita o liga/desliga", () => {
     const sound = createSound();
     expect(() => sound.play("chip")).not.toThrow();
