@@ -16,8 +16,18 @@ export const closeSvg = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx=
 
 const glyph = (body: string) => `<svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
-/** Ícones dos botões redondos, por ação. */
-export const buttonGlyphs: Record<string, string> = {
+export type ButtonId =
+  | "apostar"
+  | "aposta-anterior"
+  | "proxima-rodada"
+  | "pedir"
+  | "dobrar"
+  | "manter"
+  | "correr"
+  | "dividir";
+
+/** Ícones dos botões redondos, por botão. */
+export const buttonGlyphs: Record<ButtonId, string> = {
   apostar: glyph('<circle cx="20" cy="20" r="11"/><path d="M20 14v12M15 20h10"/>'),
   "aposta-anterior": glyph('<path d="M12 14a11 11 0 1 1-2 9"/><path d="M12 8v6h6"/>'),
   "proxima-rodada": glyph('<path d="M14 10l14 10-14 10z" fill="#fff"/>'),

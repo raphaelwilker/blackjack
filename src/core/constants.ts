@@ -6,6 +6,13 @@ export const MAX_HANDS_PER_SEAT = 4;
 export const BOT_BET_FRACTION = 0.05;
 export const SHOE_DECKS = 6;
 
+/** Regras impressas na mesa e repetidas na janela de ajuda. */
+export const TABLE_RULES = [
+  "blackjack paga 3 para 2",
+  "seguro paga 2 para 1",
+  "crupiê deverá manter em 17 e pedir em 16",
+] as const;
+
 export interface SeatTemplate {
   id: string;
   name: string;

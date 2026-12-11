@@ -13,11 +13,15 @@ export const SUITS: readonly Suit[] = ["paus", "copas", "espadas", "ouros"];
 export const RANKS: readonly Rank[] = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
 
 const RESHUFFLE_THRESHOLD = 0.25;
-const BLACKJACK_TOTAL = 21;
+export const BLACKJACK_TOTAL = 21;
+export const ACE_POINTS = 11;
+/** Quanto vale a menos um ás que passa de 11 para 1. */
+export const ACE_SOFT_PENALTY = 10;
+export const TEN_POINTS = 10;
 
 export function cardPoints(rank: Rank): number {
-  if (rank === "A") return 11;
-  if (rank === "J" || rank === "Q" || rank === "K") return 10;
+  if (rank === "A") return ACE_POINTS;
+  if (rank === "J" || rank === "Q" || rank === "K") return TEN_POINTS;
   return Number(rank);
 }
 
@@ -29,10 +33,19 @@ export function handValue(cards: readonly Card[]): { total: number; soft: boolea
     if (rank === "A") softAces++;
   }
   while (total > BLACKJACK_TOTAL && softAces > 0) {
-    total -= 10;
+    total -= ACE_SOFT_PENALTY;
     softAces--;
   }
   return { total, soft: softAces > 0 };
+}
+
+export function isBust(cards: readonly Card[]): boolean {
+  return handValue(cards).total > BLACKJACK_TOTAL;
+}
+
+/** Mão que não pode mais melhorar: 21 ou estourada. */
+export function hasReached21(cards: readonly Card[]): boolean {
+  return handValue(cards).total >= BLACKJACK_TOTAL;
 }
 
 export function isBlackjack(cards: readonly Card[]): boolean {

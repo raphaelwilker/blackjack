@@ -2,6 +2,8 @@ import type { Card, Suit } from "../core/cards";
 
 const SUIT_GLYPH: Record<Suit, string> = { paus: "♣", copas: "♥", espadas: "♠", ouros: "♦" };
 const RED_SUITS: readonly Suit[] = ["copas", "ouros"];
+const RANK_FONT = 17;
+const RANK_FONT_TEN = 15;
 
 export interface SvgAttrs {
   /** Classe extra (ex.: de animação). */
@@ -29,7 +31,7 @@ export function cardSvg(card: Card | null, attrs: SvgAttrs = {}): string {
   }
   const glyph = SUIT_GLYPH[card.suit];
   const color = RED_SUITS.includes(card.suit) ? "#c62828" : "#1b1b1b";
-  const size = card.rank === "10" ? 15 : 17;
+  const size = card.rank === "10" ? RANK_FONT_TEN : RANK_FONT;
   return `<svg ${classAndStyle("card face", attrs)} viewBox="0 0 60 84" role="img" aria-label="${card.rank} de ${card.suit}">
   <rect x="1" y="1" width="58" height="82" rx="6" fill="#fff" stroke="#9aa"/>
   <text x="7" y="20" font-size="${size}" font-weight="700" font-family="system-ui,sans-serif" fill="${color}">${card.rank}</text>

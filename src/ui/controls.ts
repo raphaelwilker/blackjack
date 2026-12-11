@@ -1,8 +1,8 @@
-import type { Action, Game } from "../core/game";
+import { MAX_HANDS_PER_SEAT, TABLE_RULES } from "../core/constants";
+import type { Game } from "../core/game";
+import { MOVE_ACTIONS } from "./buttons";
 import { createSound, type Sound } from "./sound";
-import { TABLE_RULES } from "./table";
 
-const MOVE_ACTIONS: readonly Action[] = ["pedir", "dobrar", "manter", "correr", "dividir"];
 const boundRoots = new WeakSet<HTMLElement>();
 const RESTART_CONFIRMATION = "Reiniciar o jogo? Todos os saldos voltam ao início.";
 
@@ -13,7 +13,7 @@ const MODAL_HTML = `
     <ul>
       ${TABLE_RULES.map((rule) => `<li>${rule}</li>`).join("")}
       <li>dobrar: dobra a aposta e recebe uma única carta</li>
-      <li>dividir: separa um par em duas mãos (até 4)</li>
+      <li>dividir: separa um par em duas mãos (até ${MAX_HANDS_PER_SEAT})</li>
       <li>correr: desiste e recupera metade da aposta, só na primeira jogada</li>
     </ul>
     <p>Recriação independente de um jogo de blackjack em Flash, feita a partir de vídeos do jogo original.
@@ -59,66 +59,18 @@ function createModal(root: HTMLElement): Modal {
 }
 
 function cardsOnTable(game: Game): number {
-  return game.dealer.length + game.seats.reduce((n, s) => n + s.hands.reduce((m, h) => m + h.cards.length, 0), 0);
+  return game.dealer.length + game.seats.reduce((n, seat) => n + seat.hands.reduce((m, hand) => m + hand.cards.length, 0), 0);
 }
 
 /** Som do resultado da rodada do Juca, ou nada em caso de empate. */
 function resultSound(game: Game): "win" | "lose" | null {
-  const outcomes = game.human.hands.map((h) => h.outcome);
-  if (outcomes.some((o) => o === "win" || o === "blackjack")) return "win";
-  return outcomes.some((o) => o === "lose") ? "lose" : null;
+  const outcomes = game.human.hands.map((hand) => hand.outcome);
+  if (outcomes.some((outcome) => outcome === "win" || outcome === "blackjack")) return "win";
+  return outcomes.some((outcome) => outcome === "lose") ? "lose" : null;
 }
 
-function syncButtons(root: HTMLElement, game: Game): void {
-  const betting = game.phase === "apostas";
-  const available = game.availableActions();
-  const set = (selector: string, enabled: boolean) => {
-    const el = root.querySelector<HTMLButtonElement>(selector);
-    if (el) el.disabled = !enabled;
-  };
-  for (const chip of root.querySelectorAll<HTMLButtonElement>("[data-chip]")) {
-    chip.disabled = !(betting && Number(chip.dataset.chip) <= game.human.balance);
-  }
-  set('[data-action="apostar"]', betting && game.human.bet > 0);
-  set('[data-action="aposta-anterior"]', betting && game.hasPreviousBet);
-  set('[data-action="proxima-rodada"]', game.phase === "fim");
-  for (const action of MOVE_ACTIONS) set(`[data-action="${action}"]`, available.includes(action));
-}
-
-/** Liga cliques, teclado, sons e estado dos botões ao jogo. */
-export function bindControls(root: HTMLElement, game: Game, sound: Sound = createSound()): void {
-  if (boundRoots.has(root)) return;
-  boundRoots.add(root);
-  const modal = createModal(root);
-  const soundButton = root.querySelector<HTMLElement>('[data-action="som"]');
-
-  const placeChip = (value: number) => {
-    const before = game.human.bet;
-    game.placeBet(value);
-    if (game.human.bet !== before) sound.play("chip");
-  };
-
-  const actions: Record<string, () => void> = {
-    apostar: () => game.deal(),
-    "aposta-anterior": () => game.repeatBet(),
-    "proxima-rodada": () => game.nextRound(),
-    "seguro-sim": () => game.takeInsurance(true),
-    "seguro-nao": () => game.takeInsurance(false),
-    reiniciar: () => game.reset(),
-    fechar: () => window.confirm(RESTART_CONFIRMATION) && game.reset(),
-    info: () => modal.open(),
-    "fechar-info": () => modal.close(),
-    som: () => soundButton?.setAttribute("aria-pressed", String(sound.toggle())),
-  };
-  for (const move of MOVE_ACTIONS) actions[move] = () => game.act(move);
-
-  root.addEventListener("click", (event) => {
-    const target = (event.target as Element).closest<HTMLElement>("[data-chip], [data-action]");
-    if (!target) return;
-    if (target.dataset.chip) placeChip(Number(target.dataset.chip));
-    else actions[target.dataset.action as string]?.();
-  });
-
+/** Toca o som de carta quando entram cartas na mesa e o de resultado quando a rodada termina. */
+function attachSoundEffects(game: Game, sound: Sound): void {
   let previousCards = cardsOnTable(game);
   let previousPhase = game.phase;
   game.onChange(() => {
@@ -130,8 +82,68 @@ export function bindControls(root: HTMLElement, game: Game, sound: Sound = creat
       if (result) sound.play(result);
     }
     previousPhase = game.phase;
-    syncButtons(root, game);
   });
+}
+
+function syncButtons(root: HTMLElement, game: Game): void {
+  const betting = game.phase === "apostas";
+  const available = game.availableActions();
+  const setEnabled = (selector: string, enabled: boolean) => {
+    const button = root.querySelector<HTMLButtonElement>(selector);
+    if (button) button.disabled = !enabled;
+  };
+  for (const chip of root.querySelectorAll<HTMLButtonElement>("[data-chip]")) {
+    chip.disabled = !(betting && Number(chip.dataset.chip) <= game.human.balance);
+  }
+  setEnabled('[data-action="apostar"]', betting && game.human.bet > 0);
+  setEnabled('[data-action="aposta-anterior"]', betting && game.hasPreviousBet);
+  setEnabled('[data-action="proxima-rodada"]', game.phase === "fim");
+  for (const action of MOVE_ACTIONS) setEnabled(`[data-action="${action}"]`, available.includes(action));
+}
+
+function buildActions(game: Game, modal: Modal, sound: Sound, soundButton: Element | null): Record<string, () => void> {
+  const actions: Record<string, () => void> = {
+    apostar: () => game.deal(),
+    "aposta-anterior": () => game.repeatBet(),
+    "proxima-rodada": () => game.nextRound(),
+    "seguro-sim": () => game.acceptInsurance(),
+    "seguro-nao": () => game.declineInsurance(),
+    reiniciar: () => game.reset(),
+    fechar: () => {
+      if (window.confirm(RESTART_CONFIRMATION)) game.reset();
+    },
+    info: () => modal.open(),
+    "fechar-info": () => modal.close(),
+    som: () => soundButton?.setAttribute("aria-pressed", String(sound.toggle())),
+  };
+  for (const move of MOVE_ACTIONS) actions[move] = () => game.act(move);
+  return actions;
+}
+
+function wireClicks(root: HTMLElement, game: Game, sound: Sound, actions: Record<string, () => void>): void {
+  root.addEventListener("click", (event) => {
+    const target = (event.target as Element).closest<HTMLElement>("[data-chip], [data-action]");
+    if (!target) return;
+    if (target.dataset.chip) {
+      const before = game.human.bet;
+      game.placeBet(Number(target.dataset.chip));
+      if (game.human.bet !== before) sound.play("chip");
+    } else {
+      actions[target.dataset.action as string]?.();
+    }
+  });
+}
+
+/** Liga cliques, teclado, sons e estado dos botões ao jogo. */
+export function bindControls(root: HTMLElement, game: Game, sound: Sound = createSound()): void {
+  if (boundRoots.has(root)) return;
+  boundRoots.add(root);
+  const modal = createModal(root);
+  const soundButton = root.querySelector('[data-action="som"]');
+
+  attachSoundEffects(game, sound);
+  wireClicks(root, game, sound, buildActions(game, modal, sound, soundButton));
+  game.onChange(() => syncButtons(root, game));
 
   soundButton?.setAttribute("aria-pressed", String(sound.enabled));
   syncButtons(root, game);

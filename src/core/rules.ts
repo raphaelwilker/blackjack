@@ -1,4 +1,4 @@
-import { cardPoints, handValue, isBlackjack, type Card } from "./cards";
+import { cardPoints, handValue, isBlackjack, isBust, type Card } from "./cards";
 
 export type Outcome = "blackjack" | "win" | "push" | "lose" | "surrender";
 
@@ -9,7 +9,6 @@ export interface CompareOptions {
 }
 
 const DEALER_STAND_TOTAL = 17;
-const BUST_TOTAL = 21;
 const BLACKJACK_RETURN = 2.5;
 const INSURANCE_RETURN = 3;
 
@@ -21,8 +20,7 @@ export function dealerShouldHit(cards: readonly Card[]): boolean {
 export function compare(player: readonly Card[], dealer: readonly Card[], opts: CompareOptions): Outcome {
   if (opts.surrendered) return "surrender";
 
-  const playerTotal = handValue(player).total;
-  if (playerTotal > BUST_TOTAL) return "lose";
+  if (isBust(player)) return "lose";
 
   const playerBlackjack = !opts.fromSplit && isBlackjack(player);
   const dealerBlackjack = isBlackjack(dealer);
@@ -30,8 +28,9 @@ export function compare(player: readonly Card[], dealer: readonly Card[], opts: 
   if (playerBlackjack) return "blackjack";
   if (dealerBlackjack) return "lose";
 
+  const playerTotal = handValue(player).total;
   const dealerTotal = handValue(dealer).total;
-  if (dealerTotal > BUST_TOTAL || playerTotal > dealerTotal) return "win";
+  if (isBust(dealer) || playerTotal > dealerTotal) return "win";
   return playerTotal === dealerTotal ? "push" : "lose";
 }
 

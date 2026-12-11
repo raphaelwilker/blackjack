@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { seeded } from "../test-utils";
 import { Shoe, cardPoints, handValue, isBlackjack, type Card, type Rank, type Suit } from "./cards";
 
 const c = (rank: Rank, suit: Suit = "paus"): Card => ({ rank, suit });
-const seeded = (seed: number) => () => {
-  seed = (seed * 1664525 + 1013904223) % 4294967296;
-  return seed / 4294967296;
-};
 
 describe("handValue", () => {
   it("A,A,9 vale 21 soft", () => {

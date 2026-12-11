@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Card, Rank } from "./cards";
 import { INITIAL_BALANCE } from "./constants";
+import { seeded } from "../test-utils";
 import { Game, chipsFor, createSeat, type CardSource } from "./game";
 
 const card = (rank: Rank): Card => ({ rank, suit: "paus" });
@@ -21,10 +22,6 @@ function stacked(...ranks: Rank[]): CardSource & { shuffles: number; needsShuffl
 const solo = (balance = INITIAL_BALANCE) => [createSeat("juca", "Juca", balance, true)];
 const juca = (g: Game) => g.seats.find((s) => s.isHuman)!;
 const bet = (g: Game, amount: number) => chipsFor(amount).forEach((chip) => g.placeBet(chip));
-
-beforeEach(() => {
-  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
-});
 
 describe("chipsFor", () => {
   it("decompõe em fichas, maiores primeiro", () => {
@@ -101,7 +98,7 @@ describe("rodada", () => {
     bet(g, 10);
     g.deal();
     expect(g.phase).toBe("seguro");
-    g.takeInsurance(true);
+    g.acceptInsurance();
     expect(g.phase).toBe("fim");
     expect(juca(g).balance).toBe(INITIAL_BALANCE);
   });
@@ -109,14 +106,14 @@ describe("rodada", () => {
     const g = new Game({ source: stacked("9", "A", "8", "5"), seats: solo() });
     bet(g, 10);
     g.deal();
-    g.takeInsurance(false);
+    g.declineInsurance();
     expect(g.phase).toBe("jogadas");
   });
   it("seguro aceito sem blackjack do crupiê é perdido", () => {
     const g = new Game({ source: stacked("10", "A", "8", "5", "10"), seats: solo() });
     bet(g, 10);
     g.deal();
-    g.takeInsurance(true);
+    g.acceptInsurance();
     expect(juca(g).balance).toBe(INITIAL_BALANCE - 10 - 5);
   });
   it("aposta de 1 ficha não oferece seguro", () => {
@@ -178,6 +175,17 @@ describe("rodada", () => {
   });
 });
 
+describe("armazenamento do saldo", () => {
+  it("carrega e salva o saldo pelo armazenamento injetado", () => {
+    const saved: number[] = [];
+    const balanceStore = { load: () => 700, save: (n: number) => void saved.push(n) };
+    const g = new Game({ source: stacked(), balanceStore });
+    expect(juca(g).balance).toBe(700);
+    g.reset();
+    expect(saved.at(-1)).toBe(INITIAL_BALANCE);
+  });
+});
+
 describe("bots e ciclo", () => {
   it("bots apostam 5% do saldo (mínimo 1) e jogam sozinhos", () => {
     const bot = createSeat("bot1", "BOT 1", 1000, false);
@@ -214,12 +222,12 @@ describe("bots e ciclo", () => {
     expect(cb).toHaveBeenCalled();
   });
   it("o saldo de Juca nunca fica negativo ou fracionário numa sequência de rodadas", () => {
-    const g = new Game({ seats: solo(37) });
+    const g = new Game({ rng: seeded(42), seats: solo(37) });
     for (let i = 0; i < 50 && !g.isBroke; i++) {
       g.placeBet(5);
       g.deal();
       while (g.phase === "seguro" || g.phase === "jogadas") {
-        if (g.phase === "seguro") g.takeInsurance(true);
+        if (g.phase === "seguro") g.acceptInsurance();
         else g.act(g.availableActions().includes("dobrar") ? "dobrar" : "manter");
       }
       expect(Number.isInteger(juca(g).balance) && juca(g).balance >= 0).toBe(true);

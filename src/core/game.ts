@@ -1,4 +1,4 @@
-import { Shoe, handValue, isBlackjack, type Card, type Rng } from "./cards";
+import { Shoe, TEN_POINTS, cardPoints, hasReached21, isBlackjack, isBust, type Card, type Rng } from "./cards";
 import {
   BOT_BET_FRACTION,
   CHIP_VALUES,
@@ -17,11 +17,11 @@ import {
   payout,
   type Outcome,
 } from "./rules";
-import { loadBalance, saveBalance } from "./storage";
+import { localBalanceStore, type BalanceStore } from "./storage";
 import { basicStrategy, type Action } from "./strategy";
 
 export type { Action } from "./strategy";
-export type Phase = "apostas" | "seguro" | "jogadas" | "crupie" | "fim";
+export type Phase = "apostas" | "seguro" | "jogadas" | "fim";
 
 export interface HandState {
   cards: Card[];
@@ -56,6 +56,8 @@ export interface GameOptions {
   rng?: Rng;
   source?: CardSource;
   seats?: Seat[];
+  /** Onde o saldo do Juca é lido e salvo; por padrão, o `localStorage`. */
+  balanceStore?: BalanceStore;
 }
 
 export function createSeat(id: string, name: string, balance: number, isHuman: boolean): Seat {
@@ -84,21 +86,24 @@ function isNatural(hand: HandState): boolean {
 }
 
 export class Game {
-  phase: Phase = "apostas";
-  dealer: Card[] = [];
-  holeHidden = true;
   readonly seats: Seat[];
 
+  private roundPhase: Phase = "apostas";
+  private dealerCards: Card[] = [];
+  private hiddenHole = true;
+
   private readonly source: CardSource;
+  private readonly store: BalanceStore;
   private readonly startBalances: Map<string, number>;
   private lastBet = 0;
   private listeners: Array<() => void> = [];
 
   constructor(options: GameOptions = {}) {
     this.source = options.source ?? new Shoe(SHOE_DECKS, options.rng ?? Math.random);
+    this.store = options.balanceStore ?? localBalanceStore;
     this.seats =
       options.seats ??
-      SEAT_TEMPLATES.map((t) => createSeat(t.id, t.name, t.isHuman ? loadBalance() : t.balance, t.isHuman));
+      SEAT_TEMPLATES.map((t) => createSeat(t.id, t.name, t.isHuman ? this.store.load() : t.balance, t.isHuman));
     this.startBalances = new Map(this.seats.map((s) => [s.id, s.isHuman ? INITIAL_BALANCE : s.balance]));
   }
 
@@ -106,18 +111,30 @@ export class Game {
     return this.seats.find((s) => s.isHuman) as Seat;
   }
 
+  get phase(): Phase {
+    return this.roundPhase;
+  }
+
+  get dealer(): readonly Card[] {
+    return this.dealerCards;
+  }
+
+  get holeHidden(): boolean {
+    return this.hiddenHole;
+  }
+
   get hasPreviousBet(): boolean {
     return this.lastBet > 0;
   }
 
   get isBroke(): boolean {
-    return this.phase === "apostas" && this.human.balance === 0 && this.human.bet === 0;
+    return this.roundPhase === "apostas" && this.human.balance === 0 && this.human.bet === 0;
   }
 
   /** Mão que aguarda decisão do jogador humano, se for a vez dele. */
   get humanTurn(): { seat: Seat; hand: HandState } | null {
     const current = this.findCurrent();
-    return this.phase === "jogadas" && current?.seat.isHuman ? current : null;
+    return this.roundPhase === "jogadas" && current?.seat.isHuman ? current : null;
   }
 
   onChange(callback: () => void): void {
@@ -132,20 +149,20 @@ export class Game {
 
   placeBet(chip: number): void {
     const human = this.human;
-    if (this.phase !== "apostas" || !(CHIP_VALUES as readonly number[]).includes(chip) || chip > human.balance) return;
+    if (this.roundPhase !== "apostas" || !(CHIP_VALUES as readonly number[]).includes(chip) || chip > human.balance) return;
     human.balance -= chip;
     human.bet += chip;
     this.emit();
   }
 
   clearBet(): void {
-    if (this.phase !== "apostas") return;
+    if (this.roundPhase !== "apostas") return;
     this.refundBet();
     this.emit();
   }
 
   repeatBet(): void {
-    if (this.phase !== "apostas" || this.lastBet === 0) return;
+    if (this.roundPhase !== "apostas" || this.lastBet === 0) return;
     this.refundBet();
     const human = this.human;
     const amount = Math.min(this.lastBet, human.balance);
@@ -163,41 +180,49 @@ export class Game {
   // ---- Distribuição ----
 
   deal(): void {
-    if (this.phase !== "apostas" || this.human.bet === 0) return;
+    if (this.roundPhase !== "apostas" || this.human.bet === 0) return;
     this.lastBet = this.human.bet;
-    const playing = this.seats.filter((seat) => this.placeBotBet(seat));
+    this.placeBotBets();
+    const playing = this.seats.filter((seat) => seat.bet > 0);
     for (const seat of playing) seat.hands = [newHand([], seat.bet)];
     for (let round = 0; round < 2; round++) {
       for (const seat of playing) seat.hands[0].cards.push(this.source.draw());
-      this.dealer.push(this.source.draw());
+      this.dealerCards.push(this.source.draw());
     }
-    this.holeHidden = true;
+    this.hiddenHole = true;
     this.afterDeal();
   }
 
-  /** Bots apostam 5% do saldo (mínimo 1). Devolve se o assento joga a rodada. */
-  private placeBotBet(seat: Seat): boolean {
-    if (!seat.isHuman) {
+  /** Bots apostam 5% do saldo (mínimo 1); um bot sem fichas fica fora da rodada. */
+  private placeBotBets(): void {
+    for (const seat of this.seats.filter((s) => !s.isHuman)) {
       const bet = Math.min(seat.balance, Math.max(1, Math.round(seat.balance * BOT_BET_FRACTION)));
       seat.balance -= bet;
       seat.bet = bet;
     }
-    return seat.bet > 0;
   }
 
   private afterDeal(): void {
-    const upCard = this.dealer[0];
+    const upCard = this.dealerCards[0];
     if (upCard.rank === "A" && insuranceCost(this.human.bet) >= 1) {
-      this.phase = "seguro";
+      this.roundPhase = "seguro";
       this.emit();
       return;
     }
-    if (handValue([upCard]).total >= 10) this.peek();
+    if (cardPoints(upCard.rank) >= TEN_POINTS) this.peek();
     else this.startPlayerTurns();
   }
 
-  takeInsurance(accept: boolean): void {
-    if (this.phase !== "seguro") return;
+  acceptInsurance(): void {
+    this.resolveInsurance(true);
+  }
+
+  declineInsurance(): void {
+    this.resolveInsurance(false);
+  }
+
+  private resolveInsurance(accept: boolean): void {
+    if (this.roundPhase !== "seguro") return;
     const human = this.human;
     const cost = insuranceCost(human.bet);
     if (accept && cost <= human.balance) {
@@ -209,14 +234,14 @@ export class Game {
 
   /** O crupiê confere o blackjack antes de qualquer jogada. */
   private peek(): void {
-    if (isBlackjack(this.dealer)) this.settle();
+    if (isBlackjack(this.dealerCards)) this.settle();
     else this.startPlayerTurns();
   }
 
   // ---- Jogadas ----
 
   private startPlayerTurns(): void {
-    this.phase = "jogadas";
+    this.roundPhase = "jogadas";
     for (const seat of this.seats) for (const hand of seat.hands) hand.done = isNatural(hand);
     this.advance();
   }
@@ -242,7 +267,7 @@ export class Game {
 
   private playBot(seat: Seat, hand: HandState): void {
     const available = this.actionsFor(seat, hand);
-    let action = basicStrategy(hand.cards, this.dealer[0], available.includes("dobrar"), available.includes("dividir"));
+    let action = basicStrategy(hand.cards, this.dealerCards[0], available.includes("dobrar"), available.includes("dividir"));
     if (!available.includes(action)) action = action === "dobrar" ? "pedir" : "manter";
     this.apply(seat, hand, action);
   }
@@ -297,7 +322,7 @@ export class Game {
 
   private hit(hand: HandState): void {
     hand.cards.push(this.source.draw());
-    if (handValue(hand.cards).total >= 21) hand.done = true;
+    if (hasReached21(hand.cards)) hand.done = true;
   }
 
   private split(seat: Seat, hand: HandState): void {
@@ -311,59 +336,59 @@ export class Game {
     seat.hands.splice(seat.hands.indexOf(hand) + 1, 0, sibling);
     for (const h of [hand, sibling]) {
       h.cards.push(this.source.draw());
-      h.done = h.splitAces || handValue(h.cards).total >= 21;
+      h.done = h.splitAces || hasReached21(h.cards);
     }
   }
 
   // ---- Crupiê e acerto ----
 
   private dealerTurn(): void {
-    this.phase = "crupie";
-    this.holeHidden = false;
     const needsDealer = this.seats.some((seat) =>
-      seat.hands.some((h) => !h.surrendered && !isNatural(h) && handValue(h.cards).total <= 21),
+      seat.hands.some((h) => !h.surrendered && !isNatural(h) && !isBust(h.cards)),
     );
-    while (needsDealer && dealerShouldHit(this.dealer)) this.dealer.push(this.source.draw());
+    while (needsDealer && dealerShouldHit(this.dealerCards)) this.dealerCards.push(this.source.draw());
     this.settle();
   }
 
   private settle(): void {
-    this.holeHidden = false;
-    const dealerBlackjack = isBlackjack(this.dealer);
+    this.hiddenHole = false;
+    const dealerBlackjack = isBlackjack(this.dealerCards);
     for (const seat of this.seats) {
       for (const hand of seat.hands) {
-        hand.outcome = compare(hand.cards, this.dealer, { fromSplit: hand.fromSplit, surrendered: hand.surrendered });
+        hand.outcome = compare(hand.cards, this.dealerCards, { fromSplit: hand.fromSplit, surrendered: hand.surrendered });
         seat.balance += payout(hand.outcome, hand.bet);
       }
       seat.balance += insurancePayout(dealerBlackjack, seat.insurance);
     }
-    this.phase = "fim";
-    saveBalance(this.human.balance);
+    this.roundPhase = "fim";
+    this.store.save(this.human.balance);
     this.emit();
   }
 
   // ---- Ciclo ----
 
   nextRound(): void {
-    if (this.phase !== "fim") return;
-    for (const seat of this.seats) Object.assign(seat, { hands: [], bet: 0, insurance: 0 });
-    this.dealer = [];
-    this.holeHidden = true;
+    if (this.roundPhase !== "fim") return;
+    this.clearTable();
     if (this.source.needsShuffle) this.source.shuffle();
-    this.phase = "apostas";
+    this.roundPhase = "apostas";
     this.emit();
   }
 
   /** Recomeça do zero: saldos iniciais, mesa limpa. */
   reset(): void {
-    for (const seat of this.seats) {
-      Object.assign(seat, { hands: [], bet: 0, insurance: 0, balance: this.startBalances.get(seat.id) });
-    }
-    this.dealer = [];
-    this.holeHidden = true;
+    this.clearTable();
+    for (const seat of this.seats) seat.balance = this.startBalances.get(seat.id) as number;
     this.lastBet = 0;
-    this.phase = "apostas";
-    saveBalance(this.human.balance);
+    this.roundPhase = "apostas";
+    this.store.save(this.human.balance);
     this.emit();
+  }
+
+  /** Tira cartas e apostas da mesa, mantendo os saldos. */
+  private clearTable(): void {
+    for (const seat of this.seats) Object.assign(seat, { hands: [], bet: 0, insurance: 0 });
+    this.dealerCards = [];
+    this.hiddenHole = true;
   }
 }

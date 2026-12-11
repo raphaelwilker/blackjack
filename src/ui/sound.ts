@@ -21,6 +21,19 @@ const NOTES: Record<SoundName, Note[]> = {
   lose: [196, 147].map((frequency, i) => ({ frequency, start: i * 0.14, duration: 0.2, type: "sawtooth" as const })),
 };
 const VOLUME = 0.06;
+const SILENCE = 0.0001;
+
+function scheduleNote(context: AudioContext, note: Note, now: number): void {
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = note.type;
+  oscillator.frequency.value = note.frequency;
+  gain.gain.setValueAtTime(VOLUME, now + note.start);
+  gain.gain.exponentialRampToValueAtTime(SILENCE, now + note.start + note.duration);
+  oscillator.connect(gain).connect(context.destination);
+  oscillator.start(now + note.start);
+  oscillator.stop(now + note.start + note.duration);
+}
 
 /** Sons curtos gerados pelo navegador (Web Audio): nenhum arquivo de áudio é necessário. */
 export function createSound(): Sound {
@@ -38,18 +51,7 @@ export function createSound(): Sound {
       if (!this.enabled || !AudioCtor) return;
       context ??= new AudioCtor();
       if (context.state === "suspended") void context.resume();
-      const now = context.currentTime;
-      for (const note of NOTES[name]) {
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        oscillator.type = note.type;
-        oscillator.frequency.value = note.frequency;
-        gain.gain.setValueAtTime(VOLUME, now + note.start);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
-        oscillator.connect(gain).connect(context.destination);
-        oscillator.start(now + note.start);
-        oscillator.stop(now + note.start + note.duration);
-      }
+      for (const note of NOTES[name]) scheduleNote(context, note, context.currentTime);
     },
   };
 }
